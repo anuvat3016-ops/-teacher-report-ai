@@ -1,7 +1,7 @@
 {
   "name": "Teacher Report AI",
   "short_name": "Teacher Report AI",
-  "description": "ระบบช่วยครูสร้างรายงานการอบรมและรายงานกิจกรรม พร้อม Cloud Sync",
+  "description": "ระบบสร้างรายงานครู พร้อม Prompt Manager, Auto Theme และ Cloud Sync",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
