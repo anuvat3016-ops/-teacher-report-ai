@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Teacher Report AI</title>
+  <title>Teacher Report AI — Prompt Manager</title>
   <meta name="theme-color" content="#5b21b6" />
-  <meta name="description" content="Teacher Report AI - ระบบช่วยครูสร้างรายงานการอบรมและรายงานกิจกรรม">
+  <meta name="description" content="Teacher Report AI - ระบบสร้างรายงานครูพร้อม Prompt Manager">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Teacher Report AI">
@@ -200,7 +200,7 @@
       }
 
       .mobile-bottom-nav{
-        display:grid;grid-template-columns:repeat(5,1fr);
+        display:grid;grid-template-columns:repeat(6,1fr);
         position:fixed;left:0;right:0;bottom:0;z-index:80;
         padding:7px 7px calc(7px + env(safe-area-inset-bottom));
         background:rgba(255,255,255,.97);
@@ -237,7 +237,17 @@
       .mobile-bottom-nav button{font-size:9px}
     }
 
-  </style>
+  
+.cloudbar{display:flex;justify-content:space-between;align-items:center;gap:10px;background:#fff;border:1px solid #e5e7eb;border-radius:16px;padding:12px 14px;margin-bottom:14px}
+.clouddot{width:10px;height:10px;border-radius:50%;background:#f59e0b;display:inline-block;margin-right:8px}
+.clouddot.online{background:#22c55e}
+.modal{display:none;position:fixed;inset:0;z-index:1500;background:rgba(15,23,42,.72);padding:16px;overflow:auto}
+.modal.open{display:grid;place-items:center}
+.modal-card{width:min(520px,100%);background:#fff;border-radius:22px;padding:20px}
+@media(max-width:760px){.cloudbar{align-items:flex-start;flex-direction:column}.cloudbar .btn{width:100%}}
+</style>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
 <div class="app">
@@ -252,6 +262,7 @@
       <button data-view="reports">📚 รายงานของฉัน</button>
       <button data-view="profile">🏫 โปรไฟล์โรงเรียน</button>
       <button data-view="templates">🎨 Template Gallery</button>
+      <button data-view="prompts">⚙️ Prompt Manager</button>
     </div>
     <div class="side-note">Prototype แบบไฟล์ HTML เดียว ใช้งานออฟไลน์ได้ ข้อมูลบันทึกใน LocalStorage ของเบราว์เซอร์</div>
   </aside>
@@ -261,6 +272,13 @@
       <div><h2 id="pageTitle">Dashboard</h2><p id="pageSub">จัดการและสร้างรายงานกิจกรรมของครู</p></div>
       <span class="badge">A4 • Thai Education</span>
     </div>
+
+
+<div class="cloudbar">
+  <div><span class="clouddot" id="cloudDot"></span><b id="cloudTitle">ยังไม่ได้เชื่อม Cloud</b><br>
+  <small id="cloudSub" style="color:#64748b">ซิงก์รายงานระหว่าง PC และมือถือด้วย Supabase</small></div>
+  <button class="btn secondary" onclick="openCloudModal()">☁️ ตั้งค่า / เข้าสู่ระบบ</button>
+</div>
 
     <section id="dashboard" class="view active">
       <div class="hero">
@@ -339,6 +357,75 @@
       <div class="section-title"><h3>Template Gallery</h3><span class="badge">เลือกแล้วนำไปสร้างรายงานได้ทันที</span></div>
       <div id="templateList" class="theme-grid"></div>
     </section>
+
+    <section id="prompts" class="view">
+      <div class="notice">Prompt Manager จะบันทึกค่าไว้ในเบราว์เซอร์เครื่องนี้ และใช้กับรายงานใหม่/รายงานที่กดสร้าง Prompt หลังจากนี้โดยอัตโนมัติ</div>
+      <div class="prompt-manager-grid">
+        <div class="card prompt-side">
+          <button class="active" data-prompt-tab="base" onclick="showPromptTab('base')">🧩 Base Prompt</button>
+          <button data-prompt-tab="report" onclick="showPromptTab('report')">📄 ประเภทรายงาน</button>
+          <button data-prompt-tab="photo" onclick="showPromptTab('photo')">📷 รูปและใบหน้า</button>
+          <button data-prompt-tab="thai" onclick="showPromptTab('thai')">ก ภาษาไทย</button>
+          <button data-prompt-tab="negative" onclick="showPromptTab('negative')">🚫 Negative</button>
+          <button data-prompt-tab="themes" onclick="showPromptTab('themes')">🎨 Theme Prompts</button>
+          <button data-prompt-tab="writing" onclick="showPromptTab('writing')">✨ AI Writing</button>
+        </div>
+
+        <div class="card">
+          <div id="promptTab-base" class="prompt-editor active">
+            <h3>Base Prompt Template</h3>
+            <p class="prompt-help">แก้โครง Prompt หลักได้เต็มรูปแบบ ตัวแปรด้านล่างจะถูกแทนด้วยข้อมูลรายงานตอนสร้าง Prompt</p>
+            <div class="token-list" id="promptTokens"></div>
+            <div class="field"><textarea id="pmBase" oninput="markPromptDirty()"></textarea></div>
+          </div>
+
+          <div id="promptTab-report" class="prompt-editor">
+            <h3>คำสั่งตามประเภทรายงาน</h3>
+            <div class="field"><label>รายงานผลการอบรม</label><textarea id="pmTraining" oninput="markPromptDirty()"></textarea></div>
+            <div class="field" style="margin-top:12px"><label>รายงานกิจกรรม / เอกสารอื่น</label><textarea id="pmActivity" oninput="markPromptDirty()"></textarea></div>
+          </div>
+
+          <div id="promptTab-photo" class="prompt-editor">
+            <h3>กฎรูปภาพและบุคคล</h3>
+            <div class="field"><label>Photo Rules</label><textarea id="pmPhoto" oninput="markPromptDirty()"></textarea></div>
+            <div class="field" style="margin-top:12px"><label>Face Identity Rules</label><textarea id="pmFace" oninput="markPromptDirty()"></textarea></div>
+          </div>
+
+          <div id="promptTab-thai" class="prompt-editor">
+            <h3>คำสั่งภาษาไทย / Typography</h3>
+            <div class="field"><textarea id="pmThai" oninput="markPromptDirty()"></textarea></div>
+          </div>
+
+          <div id="promptTab-negative" class="prompt-editor">
+            <h3>Negative Prompt / สิ่งที่ไม่ต้องการ</h3>
+            <div class="field"><textarea id="pmNegative" oninput="markPromptDirty()"></textarea></div>
+            <div class="field" style="margin-top:12px"><label>คำสั่งเพิ่มเติมท้าย Prompt</label><textarea id="pmCustom" oninput="markPromptDirty()"></textarea></div>
+          </div>
+
+          <div id="promptTab-themes" class="prompt-editor">
+            <h3>Theme Prompts</h3>
+            <p class="prompt-help">แก้คำสั่งของแต่ละธีมได้โดยไม่กระทบสีและชื่อ Theme ในหน้าเลือกธีม</p>
+            <div id="themePromptEditors"></div>
+          </div>
+
+          <div id="promptTab-writing" class="prompt-editor">
+            <h3>AI Writing Prompt</h3>
+            <p class="prompt-help">เก็บ Prompt สำหรับเชื่อม Text AI ในอนาคต ปุ่ม “AI ช่วยเขียน” เวอร์ชันปัจจุบันยังใช้ระบบร่างข้อความในเครื่อง</p>
+            <div class="field"><textarea id="pmWriting" oninput="markPromptDirty()"></textarea></div>
+          </div>
+
+          <div class="actions">
+            <div><div class="save-indicator" id="promptSaveIndicator"></div></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button class="btn ghost" onclick="previewManagedPrompt()">👁️ Preview</button>
+              <button class="btn danger" onclick="resetPromptManager()">↩ คืนค่าเริ่มต้น</button>
+              <button class="btn" onclick="savePromptManager()">💾 บันทึก Prompt</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
   </main>
 </div>
 
@@ -378,9 +465,9 @@ function goView(id){
  document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===id));
  document.querySelectorAll('.mobile-bottom-nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===id));
  window.scrollTo({top:0,behavior:'smooth'});
- const titles={dashboard:['Dashboard','จัดการและสร้างรายงานกิจกรรมของครู'],create:['สร้างรายงาน','สร้างรายงาน A4 จากข้อมูลกิจกรรม'],reports:['รายงานของฉัน','ค้นหา แก้ไข และทำสำเนารายงาน'],profile:['โปรไฟล์โรงเรียน','บันทึกข้อมูลที่ใช้ซ้ำในทุกเอกสาร'],templates:['Template Gallery','เลือกธีมให้เหมาะกับกิจกรรม']};
+ const titles={dashboard:['Dashboard','จัดการและสร้างรายงานกิจกรรมของครู'],create:['สร้างรายงาน','สร้างรายงาน A4 จากข้อมูลกิจกรรม'],reports:['รายงานของฉัน','ค้นหา แก้ไข และทำสำเนารายงาน'],profile:['โปรไฟล์โรงเรียน','บันทึกข้อมูลที่ใช้ซ้ำในทุกเอกสาร'],templates:['Template Gallery','เลือกธีมให้เหมาะกับกิจกรรม'],prompts:['Prompt Manager','แก้ Prompt แม่แบบและคำสั่งของระบบ']};
  $('pageTitle').textContent=titles[id][0]; $('pageSub').textContent=titles[id][1];
- if(id==='create') renderStep(); if(id==='reports') renderReports(); if(id==='dashboard') renderDashboard();
+ if(id==='create') renderStep(); if(id==='reports') renderReports(); if(id==='dashboard') renderDashboard(); if(id==='prompts') renderPromptManager();
 }
 document.querySelectorAll('.nav button').forEach(b=>b.onclick=()=>goView(b.dataset.view));
 document.querySelectorAll('.mobile-bottom-nav button').forEach(b=>b.onclick=()=>goView(b.dataset.view));
@@ -500,109 +587,104 @@ function updatePreview(){
  $('paper').querySelector('h1').style.color=t.colors[1];
 }
 
+
+const promptTokens=['DOCUMENT_TYPE','TITLE','SCHOOL','SCHOOL_EN','ORGANIZATION','ACADEMIC_YEAR','DATE','TIME','LOCATION','REPORTER','POSITION','APPROVER','APPROVER_POSITION','DESCRIPTION','OBJECTIVES','LEARNING','BENEFITS','IMPLEMENTATION','SUMMARY','THEME_NAME','THEME_PROMPT','THEME_COLORS','LAYOUT','CERTIFICATE','REPORT_TYPE_RULES','PHOTO_RULES','FACE_RULES','THAI_TYPOGRAPHY','NEGATIVE_PROMPT','CUSTOM_INSTRUCTIONS'];
+
+function defaultPromptManager(){
+ return {
+  baseTemplate:`Create a masterpiece high-resolution A4 vertical official Thai educational activity report.\n\nDOCUMENT TYPE:\n{{DOCUMENT_TYPE}}\n\nMAIN TITLE:\n{{TITLE}}\n\nSCHOOL:\n{{SCHOOL}}\n{{SCHOOL_EN}}\n\nORGANIZATION:\n{{ORGANIZATION}}\n\nACADEMIC YEAR:\n{{ACADEMIC_YEAR}}\n\nDATE:\n{{DATE}}\n\nTIME:\n{{TIME}}\n\nLOCATION:\n{{LOCATION}}\n\nREPORTER:\n{{REPORTER}}\n\nPOSITION:\n{{POSITION}}\n\nAPPROVER:\n{{APPROVER}}\n\nAPPROVER POSITION:\n{{APPROVER_POSITION}}\n\nACTIVITY DESCRIPTION:\n{{DESCRIPTION}}\n\nOBJECTIVES:\n{{OBJECTIVES}}\n\nKEY LEARNING / ACTIVITY RESULT:\n{{LEARNING}}\n\nBENEFITS:\n{{BENEFITS}}\n\nIMPLEMENTATION:\n{{IMPLEMENTATION}}\n\nSUMMARY:\n{{SUMMARY}}\n\nREPORT-SPECIFIC INSTRUCTIONS:\n{{REPORT_TYPE_RULES}}\n\nTHEME:\n{{THEME_NAME}}\n{{THEME_PROMPT}}\n\nCOLOR PALETTE:\n{{THEME_COLORS}}\n\nLAYOUT:\n{{LAYOUT}}\n\nPHOTO INSTRUCTIONS:\n{{PHOTO_RULES}}\n\nFACE IDENTITY:\n{{FACE_RULES}}\n\nCERTIFICATE:\n{{CERTIFICATE}}\n\nDESIGN STYLE:\nPremium Thai Government Education Design, Professional Educational Infographic, Editorial Magazine Layout, Modern Official School Documentation, balanced visual hierarchy, high readability, professional spacing, high-resolution, 8K Ultra HD, print-ready A4.\n\nTHAI TYPOGRAPHY:\n{{THAI_TYPOGRAPHY}}\n\nNEGATIVE / AVOID:\n{{NEGATIVE_PROMPT}}\n\nADDITIONAL INSTRUCTIONS:\n{{CUSTOM_INSTRUCTIONS}}`,
+  trainingRules:'Emphasize knowledge gained, skills developed, training content, benefits, professional development, and practical implementation in teaching or school work. If a certificate is supplied, present it clearly but do not let it dominate the whole page.',
+  activityRules:'Emphasize activity objectives, participation, educational value, student development, outcomes, school context, and a concise official summary. Keep the tone suitable for Thai school documentation.',
+  photoRules:'Use uploaded documentary activity photographs as actual photographic content. Keep documentary photos realistic. Do not duplicate photos, invent extra people, or unnecessarily recreate people appearing in the original photos.',
+  faceRules:'Use the uploaded reporter portrait as the main profile portrait. Preserve recognizable facial identity, natural facial proportions, skin tone, hairstyle, age appearance, and realistic body proportions. Do not dramatically beautify or alter identity.',
+  thaiTypography:'Thai text must be clearly readable and correctly spelled. Avoid distorted Thai characters, missing vowel marks, incorrect tone marks, random glyphs, and unnecessary invented text. Use clear hierarchy and spacious text blocks suitable for an A4 official report.',
+  negativePrompt:'Avoid overcrowded layouts, duplicated people, duplicated photos, distorted faces, deformed hands, extra fingers, unreadable Thai text, random English text, fake logos, excessive glow, commercial advertisement styling, movie-poster styling, and unrelated decorative objects.',
+  customInstructions:'The final artwork must clearly look like an official school activity report, not an advertisement or social media promotion.',
+  aiWritingPrompt:'You are an expert Thai government teacher documentation assistant. Generate concise, formal, natural Thai educational activity report content only from information supplied by the user. Do not fabricate specific facts, names, dates, organizations, statistics, outcomes, or certificates. Keep each section short enough for an A4 infographic.',
+  themePrompts:Object.fromEntries(themes.map(t=>[t.id,t.desc]))
+ };
+}
+function loadPromptManager(){
+ const def=defaultPromptManager();
+ try{
+  const saved=JSON.parse(localStorage.getItem('teacher_prompt_manager')||'{}');
+  return {...def,...saved,themePrompts:{...def.themePrompts,...(saved.themePrompts||{})}};
+ }catch{return def}
+}
+function renderPromptManager(){
+ const pm=loadPromptManager();
+ const ids={pmBase:'baseTemplate',pmTraining:'trainingRules',pmActivity:'activityRules',pmPhoto:'photoRules',pmFace:'faceRules',pmThai:'thaiTypography',pmNegative:'negativePrompt',pmCustom:'customInstructions',pmWriting:'aiWritingPrompt'};
+ Object.entries(ids).forEach(([id,key])=>{if($(id))$(id).value=pm[key]||''});
+ if($('promptTokens')) $('promptTokens').innerHTML=promptTokens.map(t=>`<button class="token" onclick="insertPromptToken('{{${t}}}')">{{${t}}}</button>`).join('');
+ if($('themePromptEditors')) $('themePromptEditors').innerHTML=themes.map(t=>`<div class="theme-prompt-row"><b>${t.th} <span style="color:#64748b;font-weight:500">(${t.name})</span></b><div class="field" style="margin-top:8px"><textarea data-theme-prompt="${t.id}" oninput="markPromptDirty()">${esc(pm.themePrompts[t.id]||t.desc)}</textarea></div></div>`).join('');
+ $('promptSaveIndicator').textContent='';
+}
+function showPromptTab(tab){
+ document.querySelectorAll('.prompt-editor').forEach(x=>x.classList.remove('active'));
+ document.querySelectorAll('[data-prompt-tab]').forEach(x=>x.classList.toggle('active',x.dataset.promptTab===tab));
+ const el=$('promptTab-'+tab); if(el)el.classList.add('active');
+}
+function markPromptDirty(){if($('promptSaveIndicator'))$('promptSaveIndicator').textContent='มีการแก้ไขที่ยังไม่ได้บันทึก'}
+function insertPromptToken(token){
+ const ta=$('pmBase'); if(!ta)return;
+ const s=ta.selectionStart||0,e=ta.selectionEnd||0;
+ ta.value=ta.value.slice(0,s)+token+ta.value.slice(e); ta.focus(); ta.selectionStart=ta.selectionEnd=s+token.length; markPromptDirty();
+}
+function collectPromptManager(){
+ const old=loadPromptManager();
+ const themesMap={...old.themePrompts};
+ document.querySelectorAll('[data-theme-prompt]').forEach(x=>themesMap[x.dataset.themePrompt]=x.value);
+ return {baseTemplate:$('pmBase').value,trainingRules:$('pmTraining').value,activityRules:$('pmActivity').value,photoRules:$('pmPhoto').value,faceRules:$('pmFace').value,thaiTypography:$('pmThai').value,negativePrompt:$('pmNegative').value,customInstructions:$('pmCustom').value,aiWritingPrompt:$('pmWriting').value,themePrompts:themesMap};
+}
+function savePromptManager(){
+ const pm=collectPromptManager();
+ localStorage.setItem('teacher_prompt_manager',JSON.stringify(pm));
+ cloudSavePromptManager(pm);
+ $('promptSaveIndicator').textContent='✓ บันทึก Prompt แล้ว';
+ setTimeout(()=>{if($('promptSaveIndicator'))$('promptSaveIndicator').textContent=''},2200);
+}
+function resetPromptManager(){
+ if(!confirm('คืนค่า Prompt ทั้งหมดเป็นค่าเริ่มต้น? การแก้ไขที่บันทึกไว้จะถูกแทนที่'))return;
+ const pm=defaultPromptManager();
+ localStorage.setItem('teacher_prompt_manager',JSON.stringify(pm));
+ cloudSavePromptManager(pm);
+ renderPromptManager(); $('promptSaveIndicator').textContent='✓ คืนค่าเริ่มต้นแล้ว';
+}
+function previewManagedPrompt(){
+ const temp=collectPromptManager();
+ localStorage.setItem('teacher_prompt_manager_preview_backup',localStorage.getItem('teacher_prompt_manager')||'');
+ localStorage.setItem('teacher_prompt_manager',JSON.stringify(temp));
+ const out=buildPrompt();
+ const backup=localStorage.getItem('teacher_prompt_manager_preview_backup');
+ if(backup)localStorage.setItem('teacher_prompt_manager',backup); else localStorage.removeItem('teacher_prompt_manager');
+ localStorage.removeItem('teacher_prompt_manager_preview_backup');
+ const w=window.open('','_blank');
+ if(w){w.document.write(`<title>Prompt Preview</title><pre style="white-space:pre-wrap;font:14px/1.6 ui-monospace;padding:24px;max-width:1000px;margin:auto">${esc(out)}</pre>`);w.document.close()}else{alert(out)}
+}
+
 function buildPrompt(){
  const p=loadProfile();
  const t=themes.find(x=>x.id===state.theme)||themes[1];
  const l=layouts.find(x=>x.id===state.layout)||layouts[0];
- return `Create a masterpiece high-resolution A4 vertical official Thai educational activity report.
-
-DOCUMENT TYPE:
-${state.docType}
-
-MAIN TITLE:
-${state.title||'-'}
-
-SCHOOL:
-${p.schoolTh||'-'}
-${p.schoolEn||''}
-
-ORGANIZATION:
-${p.org||'-'}
-
-ACADEMIC YEAR:
-${state.year||'-'}
-
-DATE:
-${state.date||'-'}
-
-TIME:
-${state.time||'-'}
-
-LOCATION:
-${state.location||'-'}
-
-REPORTER:
-${p.reporterName||'-'}
-
-POSITION:
-${p.reporterPosition||'ครู'}
-
-APPROVER:
-${p.approverName||'-'}
-
-APPROVER POSITION:
-${p.approverPosition||'ผู้อำนวยการโรงเรียน'}
-
-ACTIVITY DESCRIPTION:
-${state.description||'-'}
-
-OBJECTIVES:
-${state.objectives||'-'}
-
-KEY LEARNING / ACTIVITY RESULT:
-${state.learning||'-'}
-
-BENEFITS:
-${state.benefits||'-'}
-
-IMPLEMENTATION:
-${state.implementation||'-'}
-
-SUMMARY:
-${state.summary||'-'}
-
-THEME:
-${t.name} — ${t.desc}
-
-COLOR PALETTE:
-${t.colors.join(', ')}
-
-LAYOUT:
-${l.name} — ${l.desc}
-
-PHOTO INSTRUCTIONS:
-Use uploaded documentary activity photographs as actual photographic content.
-Do not unnecessarily recreate or alter people appearing in the photographs.
-Use the uploaded reporter portrait as the main profile portrait.
-Maintain recognizable facial identity, natural facial proportions, skin tone, hairstyle and realistic appearance.
-Do not duplicate photos or people.
-
-CERTIFICATE:
-${state.certificate?'Include a dedicated certificate panel using the uploaded certificate image.':'Do not include a certificate panel.'}
-
-DESIGN STYLE:
-Premium Thai Government Education Design,
-Professional Educational Infographic,
-Editorial Magazine Layout,
-Modern Official School Documentation,
-balanced visual hierarchy,
-high readability,
-professional spacing,
-high-resolution,
-8K Ultra HD,
-print-ready A4.
-
-THAI TYPOGRAPHY:
-Thai text must be clearly readable.
-Prioritize correct Thai spelling.
-Avoid distorted Thai characters.
-Do not invent unnecessary text.
-Keep text blocks concise and spacious.
-
-IMPORTANT:
-The final artwork must look like an official school activity report,
-not an advertisement, movie poster or commercial banner.
-Avoid overcrowding, duplicated people, distorted faces, incorrect hands and excessive decorative text.`;
+ const pm=loadPromptManager();
+ const themePrompt=(pm.themePrompts&&pm.themePrompts[t.id]) || t.desc;
+ const reportRules=state.docType.includes('อบรม') ? pm.trainingRules : pm.activityRules;
+ const certificate=state.certificate?'Include a dedicated certificate panel using the uploaded certificate image.':'Do not include a certificate panel.';
+ const values={
+   DOCUMENT_TYPE:state.docType||'-', TITLE:state.title||'-', SCHOOL:p.schoolTh||'-', SCHOOL_EN:p.schoolEn||'',
+   ORGANIZATION:p.org||'-', ACADEMIC_YEAR:state.year||'-', DATE:state.date||'-', TIME:state.time||'-',
+   LOCATION:state.location||'-', REPORTER:p.reporterName||'-', POSITION:p.reporterPosition||'ครู',
+   APPROVER:p.approverName||'-', APPROVER_POSITION:p.approverPosition||'ผู้อำนวยการโรงเรียน',
+   DESCRIPTION:state.description||'-', OBJECTIVES:state.objectives||'-', LEARNING:state.learning||'-',
+   BENEFITS:state.benefits||'-', IMPLEMENTATION:state.implementation||'-', SUMMARY:state.summary||'-',
+   THEME_NAME:t.name, THEME_PROMPT:themePrompt, THEME_COLORS:t.colors.join(', '),
+   LAYOUT:l.name+' — '+l.desc, CERTIFICATE:certificate, REPORT_TYPE_RULES:reportRules,
+   PHOTO_RULES:pm.photoRules, FACE_RULES:pm.faceRules, THAI_TYPOGRAPHY:pm.thaiTypography,
+   NEGATIVE_PROMPT:pm.negativePrompt, CUSTOM_INSTRUCTIONS:pm.customInstructions||''
+ };
+ let out=pm.baseTemplate;
+ Object.entries(values).forEach(([k,v])=>{out=out.split('{{'+k+'}}').join(v)});
+ return out.trim();
 }
 async function copyPrompt(){
  const txt=$('promptBox')?.value||state.prompt||buildPrompt();
@@ -615,7 +697,7 @@ function saveReport(status){
  if(!obj.id)obj.id=Date.now().toString();
  const idx=arr.findIndex(x=>x.id===obj.id); if(idx>=0)arr[idx]=obj; else arr.unshift(obj);
  localStorage.setItem('teacher_reports',JSON.stringify(arr)); state.id=obj.id;
- alert('บันทึกรายงานแล้ว'); renderDashboard();
+ cloudUpsertReport(obj); alert('บันทึกรายงานแล้ว'); renderDashboard();
 }
 function getReports(){try{return JSON.parse(localStorage.getItem('teacher_reports')||'[]')}catch{return []}}
 function renderReports(){
@@ -625,7 +707,7 @@ function renderReports(){
 }
 function editReport(id){const r=getReports().find(x=>x.id===id);if(!r)return;state={...state,...r};currentStep=1;goView('create')}
 function duplicateReport(id){const r=getReports().find(x=>x.id===id);if(!r)return;state={...r,id:null,title:(r.title||'')+' (สำเนา)',status:'draft'};currentStep=1;goView('create')}
-function deleteReport(id){if(!confirm('ยืนยันการลบรายงานนี้?'))return;localStorage.setItem('teacher_reports',JSON.stringify(getReports().filter(x=>x.id!==id)));renderReports();renderDashboard()}
+function deleteReport(id){if(!confirm('ยืนยันการลบรายงานนี้?'))return;localStorage.setItem('teacher_reports',JSON.stringify(getReports().filter(x=>x.id!==id)));cloudDeleteReport(id);renderReports();renderDashboard()}
 function newReport(){state={id:null,status:'draft',docType:'รายงานการเข้าร่วมกิจกรรม',activityType:'กิจกรรมทั่วไป',title:'',project:'',organizer:'',date:'',time:'',location:'',year:'2569',speaker:'',participants:'',description:'',objectives:'',learning:'',benefits:'',implementation:'',summary:'',theme:'digital',layout:'A',certificate:false,prompt:''};activityImages=[];currentStep=0;goView('create')}
 
 function renderDashboard(){
@@ -640,7 +722,7 @@ function renderDashboard(){
 function loadProfile(){try{return JSON.parse(localStorage.getItem('teacher_profile')||'{}')}catch{return {}}}
 function saveProfile(){
  const p={schoolTh:$('schoolTh').value,schoolEn:$('schoolEn').value,org:$('org').value,province:$('province').value,motto:$('motto').value,reporterName:$('reporterName').value,reporterPosition:$('reporterPosition').value,rank:$('rank').value,approverName:$('approverName').value,approverPosition:$('approverPosition').value};
- localStorage.setItem('teacher_profile',JSON.stringify(p));alert('บันทึกโปรไฟล์แล้ว');
+ localStorage.setItem('teacher_profile',JSON.stringify(p));cloudSaveProfile(p);alert('บันทึกโปรไฟล์แล้ว');
 }
 function fillProfile(){
  const p=loadProfile();
@@ -668,7 +750,109 @@ function closeMobilePreview(){
 }
 window.addEventListener('keydown',e=>{if(e.key==='Escape')closeMobilePreview()});
 
-fillProfile(); renderTemplates(); renderDashboard(); renderStep(); updatePreview();
+fillProfile(); renderTemplates(); renderDashboard(); renderStep(); updatePreview(); initSupabase();
+
+
+let sb=null, sbUser=null;
+function openCloudModal(){
+  document.getElementById('cloudModal').classList.add('open');
+  const c=JSON.parse(localStorage.getItem('teacher_supabase_config')||'{}');
+  document.getElementById('sbUrl').value=c.url||'';
+  document.getElementById('sbKey').value=c.key||'';
+  refreshCloudUI();
+}
+function closeCloudModal(){document.getElementById('cloudModal').classList.remove('open')}
+async function saveSupabaseConfig(){
+  const url=document.getElementById('sbUrl').value.trim();
+  const key=document.getElementById('sbKey').value.trim();
+  if(!url||!key){alert('กรุณาใส่ Project URL และ Key');return}
+  localStorage.setItem('teacher_supabase_config',JSON.stringify({url,key}));
+  await initSupabase(); refreshCloudUI(); alert('เชื่อมต่อ Supabase แล้ว');
+}
+async function initSupabase(){
+  const c=JSON.parse(localStorage.getItem('teacher_supabase_config')||'{}');
+  if(!c.url||!c.key||!window.supabase){refreshCloudUI();return}
+  try{
+    sb=window.supabase.createClient(c.url,c.key);
+    const {data}=await sb.auth.getSession();
+    sbUser=data?.session?.user||null;
+    sb.auth.onAuthStateChange((_e,s)=>{sbUser=s?.user||null;refreshCloudUI()});
+  }catch(e){console.error(e)}
+  refreshCloudUI();
+}
+function refreshCloudUI(){
+  const c=JSON.parse(localStorage.getItem('teacher_supabase_config')||'{}');
+  const dot=document.getElementById('cloudDot'), title=document.getElementById('cloudTitle'), sub=document.getElementById('cloudSub');
+  if(sbUser){
+    dot.classList.add('online'); title.textContent='Cloud Sync พร้อมใช้งาน'; sub.textContent=sbUser.email||'เข้าสู่ระบบแล้ว';
+  }else{
+    dot.classList.remove('online');
+    title.textContent=c.url?'เชื่อม Supabase แล้ว แต่ยังไม่เข้าสู่ระบบ':'ยังไม่ได้เชื่อม Cloud';
+    sub.textContent=c.url?'เข้าสู่ระบบด้วยบัญชีเดียวกันบนทุกอุปกรณ์':'ซิงก์รายงานระหว่าง PC และมือถือด้วย Supabase';
+  }
+  const auth=document.getElementById('authBlock'), logged=document.getElementById('loggedBlock');
+  if(auth)auth.style.display=sbUser?'none':'block';
+  if(logged)logged.style.display=sbUser?'block':'none';
+  if(sbUser&&document.getElementById('cloudEmail'))document.getElementById('cloudEmail').textContent=sbUser.email||'';
+}
+async function signUpCloud(){
+  if(!sb){await initSupabase()} if(!sb){alert('กรุณาตั้งค่า Supabase ก่อน');return}
+  const email=document.getElementById('authEmail').value.trim(), password=document.getElementById('authPassword').value;
+  const {data,error}=await sb.auth.signUp({email,password});
+  if(error){alert(error.message);return}
+  if(!data.session) alert('สมัครสำเร็จ กรุณาตรวจอีเมลเพื่อยืนยันบัญชี');
+  else {sbUser=data.user;refreshCloudUI()}
+}
+async function signInCloud(){
+  if(!sb){await initSupabase()} if(!sb){alert('กรุณาตั้งค่า Supabase ก่อน');return}
+  const email=document.getElementById('authEmail').value.trim(), password=document.getElementById('authPassword').value;
+  const {data,error}=await sb.auth.signInWithPassword({email,password});
+  if(error){alert(error.message);return}
+  sbUser=data.user;refreshCloudUI();await syncFromCloud();closeCloudModal();
+}
+async function signOutCloud(){if(sb)await sb.auth.signOut();sbUser=null;refreshCloudUI()}
+async function cloudSaveProfile(p){
+  if(!sb||!sbUser)return;
+  const {error}=await sb.from('teacher_profiles').upsert({user_id:sbUser.id,data:p,updated_at:new Date().toISOString()},{onConflict:'user_id'});
+  if(error)console.error(error);
+}
+async function cloudSavePromptManager(pm){
+  if(!sb||!sbUser)return;
+  const {error}=await sb.from('prompt_settings').upsert({user_id:sbUser.id,data:pm,updated_at:new Date().toISOString()},{onConflict:'user_id'});
+  if(error)console.error('prompt settings sync',error);
+}
+async function cloudUpsertReport(r){
+  if(!sb||!sbUser)return;
+  const payload={...r}; delete payload.prompt;
+  const {error}=await sb.from('reports').upsert({id:String(r.id),user_id:sbUser.id,title:r.title||'',status:r.status||'draft',data:payload,updated_at:new Date().toISOString()},{onConflict:'id'});
+  if(error)console.error(error);
+}
+async function cloudDeleteReport(id){
+  if(!sb||!sbUser)return;
+  await sb.from('reports').delete().eq('id',String(id)).eq('user_id',sbUser.id);
+}
+async function syncFromCloud(){
+  if(!sb||!sbUser){alert('กรุณาเข้าสู่ระบบก่อน');return}
+  const [{data:p},{data:r,error},{data:ps}]=await Promise.all([
+    sb.from('teacher_profiles').select('data').eq('user_id',sbUser.id).maybeSingle(),
+    sb.from('reports').select('id,title,status,data,updated_at').eq('user_id',sbUser.id).order('updated_at',{ascending:false}),
+    sb.from('prompt_settings').select('data').eq('user_id',sbUser.id).maybeSingle()
+  ]);
+  if(p?.data){localStorage.setItem('teacher_profile',JSON.stringify(p.data));fillProfile()}
+  if(ps?.data){localStorage.setItem('teacher_prompt_manager',JSON.stringify(ps.data)); if($('prompts')?.classList.contains('active'))renderPromptManager()}
+  if(!error&&Array.isArray(r)){
+    const rows=r.map(x=>({...x.data,id:String(x.id),title:x.title,status:x.status,updatedAt:x.updated_at}));
+    localStorage.setItem('teacher_reports',JSON.stringify(rows));renderDashboard();renderReports();
+  }
+  alert('ดึงข้อมูลจาก Cloud แล้ว');
+}
+async function syncAllToCloud(){
+  if(!sb||!sbUser){alert('กรุณาเข้าสู่ระบบก่อน');return}
+  await cloudSaveProfile(loadProfile());
+  await cloudSavePromptManager(loadPromptManager());
+  for(const r of getReports())await cloudUpsertReport(r);
+  alert('อัปโหลดข้อมูลทั้งหมดแล้ว');
+}
 
 let deferredInstallPrompt = null;
 window.addEventListener('beforeinstallprompt', (e) => {
@@ -694,12 +878,45 @@ if('serviceWorker' in navigator){
 
 </script>
 
+
+<div class="modal" id="cloudModal" onclick="if(event.target===this)closeCloudModal()">
+  <div class="modal-card">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <h3>☁️ Supabase Cloud Sync</h3>
+      <button class="btn ghost" onclick="closeCloudModal()">✕</button>
+    </div>
+    <div id="setupBlock">
+      <div class="field"><label>Project URL</label><input id="sbUrl" placeholder="https://xxxx.supabase.co"></div>
+      <div class="field" style="margin-top:10px"><label>Anon / Publishable Key</label><textarea id="sbKey" placeholder="sb_publishable_..."></textarea></div>
+      <button class="btn" style="margin-top:12px;width:100%" onclick="saveSupabaseConfig()">บันทึกการเชื่อมต่อ</button>
+    </div>
+    <hr style="border:0;border-top:1px solid #e5e7eb;margin:18px 0">
+    <div id="authBlock">
+      <div class="field"><label>อีเมล</label><input id="authEmail" type="email"></div>
+      <div class="field" style="margin-top:10px"><label>รหัสผ่าน</label><input id="authPassword" type="password"></div>
+      <div class="grid cols-2" style="margin-top:12px">
+        <button class="btn secondary" onclick="signUpCloud()">สมัครบัญชี</button>
+        <button class="btn" onclick="signInCloud()">เข้าสู่ระบบ</button>
+      </div>
+    </div>
+    <div id="loggedBlock" style="display:none">
+      <p><b>เข้าสู่ระบบแล้ว:</b> <span id="cloudEmail"></span></p>
+      <div class="grid cols-2">
+        <button class="btn secondary" onclick="syncFromCloud()">⬇️ ดึงจาก Cloud</button>
+        <button class="btn" onclick="syncAllToCloud()">⬆️ อัปโหลดทั้งหมด</button>
+      </div>
+      <button class="btn danger" style="margin-top:12px;width:100%" onclick="signOutCloud()">ออกจากระบบ</button>
+    </div>
+  </div>
+</div>
+
 <div class="mobile-bottom-nav" id="mobileBottomNav">
   <button class="active" data-view="dashboard"><span>🏠</span>หน้าแรก</button>
   <button data-view="create"><span>✨</span>สร้าง</button>
   <button data-view="reports"><span>📚</span>รายงาน</button>
   <button data-view="templates"><span>🎨</span>เทมเพลต</button>
   <button data-view="profile"><span>🏫</span>โปรไฟล์</button>
+  <button data-view="prompts"><span>⚙️</span>Prompt</button>
 </div>
 
 <div class="mobile-preview-modal" id="mobilePreviewModal" onclick="if(event.target===this) closeMobilePreview()">
