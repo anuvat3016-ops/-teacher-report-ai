@@ -1,4 +1,4 @@
-const CACHE='teacher-report-ai-v3-prompt-manager';
+const CACHE='teacher-report-ai-v4-topic-auto-live';
 const ASSETS=['./','./index.html','./manifest.webmanifest'];
 
 self.addEventListener('install',event=>{
